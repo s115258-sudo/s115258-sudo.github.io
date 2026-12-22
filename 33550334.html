@@ -1,0 +1,321 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+<meta charset="UTF-8">
+<title>鸚鵡搶武器大亂鬥</title>
+<style>
+  * { box-sizing: border-box; user-select: none; }
+  body {
+    margin: 0;
+    background: radial-gradient(circle at center, #1e293b 0%, #090d16 100%);
+    color: #fff;
+    font-family: "Microsoft JhengHei", "PingFang TC", sans-serif;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    height: 100vh;
+  }
+  #box {
+    position: relative;
+    width: 800px;
+    height: 450px;
+    border-radius: 16px;
+    overflow: hidden;
+    box-shadow: 0 18px 50px rgba(0,0,0,0.75), 0 0 0 4px #334155;
+  }
+  canvas { display: block; }
+  #ui {
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(180deg, rgba(15,23,42,0.88), rgba(15,23,42,0.96));
+    backdrop-filter: blur(6px);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 14px;
+    z-index: 20;
+  }
+  h2 {
+    color: #facc15;
+    margin: 0 0 4px 0;
+    font-size: 32px;
+    letter-spacing: 2px;
+    text-shadow: 0 4px 12px rgba(250, 204, 21, 0.4);
+  }
+  .label {
+    font-size: 13px;
+    color: #94a3b8;
+    margin-bottom: -8px;
+  }
+  .row { display: flex; gap: 10px; }
+  button {
+    padding: 9px 16px;
+    border: 2px solid #475569;
+    border-radius: 12px;
+    background: linear-gradient(180deg, #334155, #1e293b);
+    color: #e2e8f0;
+    cursor: pointer;
+    font-weight: bold;
+    font-size: 14px;
+    transition: all 0.15s ease;
+    box-shadow: 0 4px 0 #0f172a;
+  }
+  button:hover { transform: translateY(-2px); border-color: #94a3b8; }
+  button:active { transform: translateY(2px); box-shadow: 0 1px 0 #0f172a; }
+  button.on {
+    border-color: #facc15;
+    background: linear-gradient(180deg, #fde047, #eab308);
+    color: #0f172a;
+    box-shadow: 0 4px 0 #a16207, 0 0 15px rgba(250, 204, 21, 0.4);
+  }
+  #go {
+    background: linear-gradient(180deg, #f87171, #dc2626);
+    border: none;
+    color: #fff;
+    font-size: 20px;
+    padding: 12px 46px;
+    margin-top: 6px;
+    box-shadow: 0 5px 0 #991b1b, 0 8px 20px rgba(220, 38, 38, 0.5);
+  }
+  #go:hover { filter: brightness(1.08); }
+  #re {
+    position: absolute;
+    bottom: 16px;
+    left: 50%;
+    transform: translateX(-50%);
+    display: none;
+    gap: 12px;
+    z-index: 20;
+  }
+  .controls {
+    margin-top: 12px;
+    padding: 8px 18px;
+    background: rgba(30, 41, 59, 0.8);
+    border: 1px solid #334155;
+    border-radius: 99px;
+    font-size: 13px;
+    color: #cbd5e1;
+  }
+  kbd {
+    background: #0f172a;
+    border: 1px solid #475569;
+    border-radius: 4px;
+    padding: 1px 6px;
+    font-family: monospace;
+    color: #facc15;
+  }
+</style>
+</head>
+<body>
+<div id="box">
+  <canvas id="c" width="800" height="450"></canvas>
+  <div id="ui">
+    <h2>🦜 鸚鵡搶武器大亂鬥</h2>
+    <div class="label">選擇你的鸚鵡</div>
+    <div class="row">
+      <button class="on" onclick="pick='macaw';sel(this)">🔴 金剛 (烈焰衝撞)</button>
+      <button onclick="pick='cockatiel';sel(this)">🟡 玄鳳 (腮紅閃光)</button>
+      <button onclick="pick='cockatoo';sel(this)">⚪ 葵花 (狂暴音波)</button>
+    </div>
+    <div class="label">對戰模式與強度</div>
+    <div class="row">
+      <button class="on" onclick="mode='ai';diff='easy';sel(this)">🟢 超弱電腦</button>
+      <button onclick="mode='ai';diff='normal';sel(this)">🟡 普通電腦</button>
+      <button onclick="mode='ai';diff='hard';sel(this)">🔴 地獄電腦</button>
+      <button onclick="mode='2p';sel(this)">👥 2P 雙人同機</button>
+    </div>
+    <button id="go" onclick="start()">開始戰鬥</button>
+  </div>
+  <div id="re">
+    <button class="on" onclick="start()">再來一局 (R)</button>
+    <button onclick="ui.style.display='flex'">重選設定</button>
+  </div>
+</div>
+<div class="controls">
+  <b>P1：</b><kbd>方向鍵</kbd> 移動跳躍 / <kbd>空白鍵</kbd> 攻擊踢墓碑 / <kbd>G</kbd> 大招 / <kbd>H</kbd> 挑釁
+  &nbsp;｜&nbsp;
+  <b>P2：</b><kbd>WASD</kbd> 移動跳躍 / <kbd>K</kbd> 攻擊 / <kbd>L</kbd> 大招 / <kbd>J</kbd> 挑釁
+</div>
+
+<script>
+const c = document.getElementById('c');
+const ctx = c.getContext('2d');
+const ui = document.getElementById('ui');
+const re = document.getElementById('re');
+
+const keys = {};
+const PLAT = [
+  {x: 90, y: 290, w: 190},
+  {x: 520, y: 290, w: 190},
+  {x: 305, y: 190, w: 190}
+];
+const WPNS = [
+  {id: 'pan', n: '平底鍋', d: 15, k: 10, r: 54, c: '#334155'},
+  {id: 'hammer', n: '大錘', d: 24, k: 16, r: 62, c: '#d97706'},
+  {id: 'bat', n: '球棒', d: 13, k: 14, r: 58, c: '#0284c7'}
+];
+const CLOUDS = [
+  {x: 100, y: 65, s: 0.9},
+  {x: 420, y: 45, s: 1.1},
+  {x: 680, y: 80, s: 0.8}
+];
+const DIFF_CFG = {
+  easy:   {spd: 2.5, jump: 0.015, atk: 0.04, ult: 0.008, smart: false},
+  normal: {spd: 3.7, jump: 0.035, atk: 0.14, ult: 0.035, smart: true},
+  hard:   {spd: 4.8, jump: 0.065, atk: 0.45, ult: 0.12,  smart: true}
+};
+
+let pick = 'macaw';
+let mode = 'ai';
+let diff = 'easy';
+let ps = [];
+let drops = [];
+let shots = [];
+let fx = [];
+let state = 'menu';
+let win = '';
+let actx = null;
+let tick = 0;
+let shake = 0;
+let screenFlash = 0;
+
+function sel(b) {
+  b.parentElement.querySelectorAll('button').forEach(x => x.classList.remove('on'));
+  b.classList.add('on');
+}
+
+function beep(f1, f2, t = 0.1, tp = 'triangle') {
+  try {
+    if (!actx) actx = new (window.AudioContext || window.webkitAudioContext)();
+    if (actx.state === 'suspended') actx.resume();
+    let o = actx.createOscillator(), g = actx.createGain(), now = actx.currentTime;
+    o.type = tp;
+    o.frequency.setValueAtTime(f1, now);
+    o.frequency.exponentialRampToValueAtTime(f2, now + t);
+    g.gain.setValueAtTime(0.14, now);
+    g.gain.exponentialRampToValueAtTime(0.01, now + t);
+    o.connect(g); g.connect(actx.destination);
+    o.start(now); o.stop(now + t);
+  } catch (e) {}
+}
+
+const laugh = () => [900, 1100, 850, 1050].forEach((f, i) => setTimeout(() => beep(f, f * 0.7, 0.08, 'sawtooth'), i * 80));
+const scream = () => beep(1200 + Math.random() * 500, 2100, 0.16, 'square');
+
+function addParticles(x, y, color, count = 8, speed = 5) {
+  for (let i = 0; i < count; i++) {
+    let a = Math.random() * Math.PI * 2;
+    let sp = 1.5 + Math.random() * speed;
+    fx.push({
+      tp: 'pt', x: x, y: y,
+      vx: Math.cos(a) * sp, vy: Math.sin(a) * sp - 1.5,
+      c: color, l: 24, ml: 24, r: 3 + Math.random() * 3.5
+    });
+  }
+}
+
+function drawWeaponGraphic(id, x, y, scale = 1) {
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.scale(scale, scale);
+  if (id === 'pan') {
+    ctx.fillStyle = '#78350f';
+    ctx.fillRect(0, -3, 16, 6);
+    ctx.fillStyle = '#1e293b';
+    ctx.beginPath(); ctx.arc(23, 0, 10, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = '#64748b'; ctx.lineWidth = 2; ctx.stroke();
+  } else if (id === 'hammer') {
+    ctx.fillStyle = '#92400e';
+    ctx.fillRect(0, -2.5, 26, 5);
+    ctx.fillStyle = '#f59e0b';
+    ctx.beginPath(); ctx.roundRect(20, -11, 14, 22, 3); ctx.fill();
+    ctx.strokeStyle = '#78350f'; ctx.lineWidth = 1.5; ctx.stroke();
+  } else {
+    ctx.fillStyle = '#38bdf8';
+    ctx.beginPath();
+    ctx.moveTo(0, -2); ctx.lineTo(30, -6); ctx.lineTo(30, 6); ctx.lineTo(0, 2);
+    ctx.closePath(); ctx.fill();
+    ctx.fillStyle = '#0f172a';
+    ctx.fillRect(0, -2.5, 8, 5);
+  }
+  ctx.restore();
+}
+
+function drawParrotShape(type, wingAngle = 0, flash = false, mouthOpen = false) {
+  const mainC = type === 'macaw' ? '#ef4444' : type === 'cockatiel' ? '#fef08a' : '#f8fafc';
+  const wingC = type === 'macaw' ? '#2563eb' : type === 'cockatiel' ? '#eab308' : '#e2e8f0';
+
+  // 尾羽
+  ctx.fillStyle = type === 'macaw' ? '#1d4ed8' : wingC;
+  ctx.beginPath();
+  ctx.moveTo(-12, 8); ctx.lineTo(-26, 20); ctx.lineTo(-18, 23); ctx.lineTo(-8, 14);
+  ctx.closePath(); ctx.fill();
+
+  // 頭冠
+  if (type === 'macaw') {
+    ctx.fillStyle = '#dc2626';
+    ctx.beginPath(); ctx.arc(-4, -19, 6, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.arc(3, -20, 5, 0, Math.PI * 2); ctx.fill();
+  } else if (type === 'cockatiel') {
+    ctx.strokeStyle = '#facc15'; ctx.lineWidth = 3.5; ctx.lineCap = 'round';
+    ctx.beginPath(); ctx.moveTo(0, -18); ctx.quadraticCurveTo(-6, -32, -14, -28); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(3, -18); ctx.quadraticCurveTo(-2, -29, -9, -24); ctx.stroke();
+  } else {
+    ctx.fillStyle = '#facc15';
+    [-10, -4, 2].forEach((ang, idx) => {
+      ctx.save(); ctx.translate(-2, -18); ctx.rotate((ang - 15) * Math.PI / 180);
+      ctx.beginPath(); ctx.ellipse(0, -8, 3, 9 - idx, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.restore();
+    });
+  }
+
+  // 身體
+  ctx.fillStyle = mainC;
+  ctx.beginPath(); ctx.ellipse(0, 0, 16, 20, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.strokeStyle = 'rgba(15,23,42,0.25)'; ctx.lineWidth = 1.5; ctx.stroke();
+
+  // 臉頰特徵
+  if (type === 'macaw') {
+    ctx.fillStyle = '#fff';
+    ctx.beginPath(); ctx.ellipse(6, -6, 7, 5, 0, 0, Math.PI * 2); ctx.fill();
+  } else if (type === 'cockatiel') {
+    ctx.fillStyle = flash ? '#ff0055' : '#fb7185';
+    ctx.beginPath(); ctx.arc(4, -3, flash ? 7.5 : 4.5, 0, Math.PI * 2); ctx.fill();
+  }
+
+  // 彎嘴（大招喊叫時會張開）
+  ctx.fillStyle = type === 'macaw' ? '#fef3c7' : '#f59e0b';
+  ctx.beginPath();
+  ctx.moveTo(12, -8); ctx.quadraticCurveTo(25, -7, 23, 2); ctx.lineTo(14, 1);
+  ctx.closePath(); ctx.fill();
+
+  ctx.save();
+  if (mouthOpen) { ctx.translate(13, 1); ctx.rotate(0.45); ctx.translate(-13, -1); }
+  ctx.fillStyle = '#78350f';
+  ctx.beginPath(); ctx.moveTo(13, 1); ctx.lineTo(20, 1); ctx.lineTo(14, 5); ctx.closePath(); ctx.fill();
+  ctx.restore();
+
+  // 眼睛
+  ctx.fillStyle = '#0f172a';
+  ctx.beginPath(); ctx.arc(7, -8, 2.8, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = '#fff';
+  ctx.beginPath(); ctx.arc(8, -9, 1, 0, Math.PI * 2); ctx.fill();
+
+  // 翅膀
+  ctx.save();
+  ctx.translate(-3, 0);
+  ctx.rotate(wingAngle);
+  ctx.fillStyle = wingC;
+  ctx.beginPath(); ctx.ellipse(-2, 4, 8, 12, 0.2, 0, Math.PI * 2); ctx.fill();
+  ctx.restore();
+
+  // 小腳爪
+  ctx.strokeStyle = '#d97706'; ctx.lineWidth = 2.5;
+  ctx.beginPath(); ctx.moveTo(-4, 19); ctx.lineTo(-4, 22); ctx.moveTo(5, 19); ctx.lineTo(5, 22); ctx.stroke();
+}
+
+class Bird {
+  constructor(id, x, type, ai) {
+    Object.assign(this, {
